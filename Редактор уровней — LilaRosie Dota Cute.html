@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Редактор уровней — LilaRosie Dota Cute</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #110d1a;
+      --panel: #1e172a;
+      --input: #15101e;
+      --line: #503d5f;
+      --text: #fff3fd;
+      --muted: #c5b4d0;
+      --rose: #ff8abf;
+      --lilac: #bea4ff;
+      --error: #ffacc1;
+      font: 16px/1.45 system-ui, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      padding: clamp(10px, 2.5vw, 28px);
+      background: radial-gradient(ellipse at top left, #3a1e39, transparent 58%),
+                  radial-gradient(ellipse at top right, #2a2047, transparent 55%);
+    }
+
+    main { max-width: 1400px; margin: auto; }
+    h1 { margin: 0; font: 700 clamp(1.65rem, 5vw, 2.65rem)/1.08 Georgia, serif; }
+    h2 { margin: 0 0 10px; font-size: 1.06rem; }
+    p { margin: 6px 0; }
+    .sub { color: var(--muted); font-size: .85rem; }
+    .brand { color: var(--lilac); font-size: .83rem; letter-spacing: .05em; }
+    .panel {
+      min-width: 0;
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+    }
+    .row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+    .row + .row { margin-top: 9px; }
+    .grow { flex: 1 1 210px; min-width: 0; }
+    .grid { display: grid; grid-template-columns: minmax(255px, 1fr) minmax(0, 2fr); gap: 12px; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .full { grid-column: 1 / -1; }
+    label { display: block; min-width: 0; font-size: .83rem; color: var(--muted); }
+    label input:not([type="checkbox"]), label select { display: block; width: 100%; margin-top: 4px; }
+    input, select, button, textarea, input::file-selector-button {
+      min-width: 0;
+      max-width: 100%;
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--input);
+      color: var(--text);
+      font: inherit;
+    }
+    input[type="number"] { width: 108px; }
+    input[type="range"] { padding: 0; accent-color: var(--lilac); }
+    input[type="file"] { font-size: .8rem; }
+    audio { display: block; width: 100%; height: 38px; margin-top: 9px; }
+    button, select, input::file-selector-button { cursor: pointer; }
+    button:hover:not(:disabled) { border-color: var(--lilac); }
+    button:disabled { opacity: .45; cursor: default; }
+    .primary { background: #493460; border-color: #9d78cb; }
+    :focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }
+    .check { display: flex; min-height: 36px; align-items: center; gap: 5px; }
+    .mono { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .rose { color: var(--rose); }
+    .lilac { color: var(--lilac); }
+    .danger { color: var(--error); }
+    .viewport {
+      margin-top: 10px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #100c18;
+    }
+    canvas { display: block; width: 100%; height: 320px; touch-action: none; cursor: crosshair; }
+    .scroll { flex: 1 1 160px; }
+    #soundStatus, #notice { overflow-wrap: anywhere; }
+    #notice { min-height: 1.3em; }
+    #issues { display: grid; gap: 4px; max-height: 165px; overflow: auto; }
+    #issues button { text-align: left; color: var(--error); font-size: .83rem; }
+    #json { display: block; width: 100%; min-height: 230px; resize: vertical; font-size: .81rem; tab-size: 2; }
+    #position { padding: 5px 3px; }
+    @media (max-width: 690px) {
+      .grid { grid-template-columns: 1fr; gap: 0; }
+      canvas { height: 300px; }
+      .panel { padding: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="brand">LilaRosie Dota Cute</span>
+    <h1>Редактор уровней</h1>
+    <p class="sub">Щелчок по шкале перемещает курсор. Щелчок по пустой дорожке ставит ноту.</p>
+
+    <section class="panel" aria-label="Уровень и музыка">
+      <div class="row">
+        <label class="grow">Название уровня
+          <input id="title" maxlength="100" value="Новый уровень">
+        </label>
+        <label class="grow">Исходная музыка
+          <input id="sound" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac">
+        </label>
+        <label class="grow">Открыть карту JSON
+          <input id="open" type="file" accept=".json,application/json">
+        </label>
+        <button id="reset" type="button">Новая карта</button>
+      </div>
+      <audio id="audio" controls preload="metadata"></audio>
+      <p id="soundStatus" class="sub">Можно начать расставлять ноты без аудио.</p>
+    </section>
+
+    <section class="panel" aria-label="Дорожки редактора">
+      <div class="row">
+        <label>Инструмент
+          <select id="tool">
+            <option value="tap">Одиночная точка</option>
+            <option value="doubleTap">Двойная точка</option>
+            <option value="hold">Холдер</option>
+            <option value="doubleHold">Двойной холдер</option>
+            <option value="slider">Слайдер</option>
+            <option value="select">Только выбор</option>
+          </select>
+        </label>
+        <label>Длительность новых холдеров, мс
+          <input id="length" type="number" min="100" max="15000" step="1" value="1200">
+        </label>
+        <label>Привязка
+          <select id="snap">
+            <option value="0">Нет</option>
+            <option value="50" selected>50 мс</option>
+            <option value="100">100 мс</option>
+            <option value="beat">Доля</option>
+            <option value="half">Половина доли</option>
+            <option value="quarter">Четверть доли</option>
+          </select>
+        </label>
+        <label>BPM
+          <input id="bpm" type="number" min="30" max="300" step="0.1" value="120">
+        </label>
+        <label>Первая доля, мс
+          <input id="beatZero" type="number" min="-720000" max="720000" step="1" value="0">
+        </label>
+        <label>Масштаб
+          <select id="zoom">
+            <option value="2">2 с на экран</option>
+            <option value="4">4 с на экран</option>
+            <option value="8" selected>8 с на экран</option>
+            <option value="16">16 с на экран</option>
+            <option value="32">32 с на экран</option>
+            <option value="64">64 с на экран</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="viewport">
+        <canvas id="timeline" role="img"
+          aria-label="Временная шкала с тремя дорожками, каждая разделена на Розу и Сирень"></canvas>
+      </div>
+
+      <div class="row">
+        <button id="prev" type="button" aria-label="Предыдущий фрагмент">Назад</button>
+        <label class="scroll">Прокрутка карты
+          <input id="scroll" type="range" min="0" max="0" step="1" value="0">
+        </label>
+        <button id="next" type="button" aria-label="Следующий фрагмент">Вперёд</button>
+        <label class="check"><input id="follow" type="checkbox" checked> Следить за музыкой</label>
+        <output id="position" class="mono">0:00.000</output>
+      </div>
+
+      <div class="row">
+        <label>Курсор, мс
+          <input id="seekMs" type="number" min="0" max="720000" step="1" value="0">
+        </label>
+        <button id="seek" type="button">Перейти</button>
+        <label>Дорожка
+          <select id="placeLane">
+            <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option>
+          </select>
+        </label>
+        <label>Сторона
+          <select id="placeSide"><option value="rose">Роза</option><option value="lilac">Сирень</option></select>
+        </label>
+        <button id="add" class="primary" type="button">Поставить у курсора</button>
+        <button id="undo" type="button">Отменить</button>
+        <button id="redo" type="button">Повторить</button>
+      </div>
+
+      <p class="sub"><span class="rose">Роза</span> сверху каждой дорожки, <span class="lilac">Сирень</span> снизу. Перетащи начало, чтобы сдвинуть всю ноту, хвост — чтобы изменить длительность, ромб — чтобы перенести смену стороны. Пробел запускает музыку, Delete удаляет выбранную ноту.</p>
+    </section>
+
+    <div class="grid">
+      <section class="panel" aria-label="Свойства выбранной ноты">
+        <h2>Выбранная нота</h2>
+        <p id="empty" class="sub">Выбери ноту на карте, чтобы изменить её параметры.</p>
+        <form id="inspector" hidden>
+          <div class="fields">
+            <label class="full">Тип
+              <select id="nType">
+                <option value="tap">Одиночная точка</option>
+                <option value="doubleTap">Двойная точка</option>
+                <option value="hold">Холдер</option>
+                <option value="doubleHold">Двойной холдер</option>
+                <option value="slider">Слайдер</option>
+              </select>
+            </label>
+            <label>Дорожка
+              <select id="nLane"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+            </label>
+            <label id="sideField">Начальная сторона
+              <select id="nSide"><option value="rose">Роза</option><option value="lilac">Сирень</option></select>
+            </label>
+            <label>Начало, мс
+              <input id="nTime" type="number" min="0" max="720000" step="1" required>
+            </label>
+            <label id="endField">Хвост, мс
+              <input id="nEnd" type="number" min="0" max="720000" step="1">
+            </label>
+            <label id="switchField">Смена стороны, мс
+              <input id="nSwitch" type="number" min="0" max="720000" step="1">
+            </label>
+          </div>
+          <div class="row">
+            <button class="primary" type="submit">Применить</button>
+            <button id="remove" type="button">Удалить</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-label="Проверка и экспорт">
+        <h2>Проверка и экспорт</h2>
+        <div class="row">
+          <label>Проверять для сложности
+            <select id="grade">
+              <option value="easy">Лёгкая</option>
+              <option value="normal" selected>Обычная</option>
+              <option value="hard">Сложная</option>
+            </select>
+          </label>
+          <button id="copy" type="button">Копировать JSON</button>
+          <button id="download" class="primary" type="button">Скачать JSON</button>
+        </div>
+        <p id="result" class="sub" aria-live="polite"></p>
+        <div id="issues"></div>
+        <p id="notice" class="sub" role="status"></p>
+        <textarea id="json" class="mono" readonly spellcheck="false" aria-label="Готовый JSON уровня"></textarea>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    "use strict";
+
+    const $ = id => document.getElementById(id);
+    const MAX = 720000;
+    const LIMIT = 12000;
+    const DRAFT = "lilarosie.editor.draft.v1";
+    const TYPES = new Set(["tap", "doubleTap", "hold", "doubleHold", "slider"]);
+    const isLong = type => type === "hold" || type === "doubleHold" || type === "slider";
+    const isDual = type => type === "doubleTap" || type === "doubleHold";
+    const isTime = n => Number.isInteger(n) && n >= 0 && n <= MAX;
+    const endOf = n => n.endMs ?? n.timeMs;
+    const colors = ["#ff8abf", "#bea4ff"];
+    const sideNo = side => side === "lilac" ? 1 : 0;
+    const opposite = side => side === "rose" ? "lilac" : "rose";
+    const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+    const sortNotes = notes => [...notes].sort((a, b) => a.timeMs - b.timeMs || a.id - b.id);
+    const audio = $("audio");
+    const canvas = $("timeline");
+    const pen = canvas.getContext("2d");
+
+    let nextId = 1;
+    let project = { title: "Новый уровень", audioFile: "", notes: [] };
+    let selected = null, left = 0, cursor = 0, extent = 64000;
+    let width = 0, height = 0, gutter = 48, scale = 1, dirty = true;
+    let handles = [], rails = [], drag = null, bad = new Set();
+    let audioUrl = "", soundFile = null, wave = null, waveVersion = 0, openedVersion = 0;
+    let checkedDuration = null;
+    const undo = [], redo = [];
+
+    function noteData(raw, i) {
+      const error = () => new Error(`Нота ${i + 1}: проверь тип, сторону, дорожку и порядок времён.`);
+      if (!raw || !TYPES.has(raw.type) || !isTime(raw.timeMs) ||
+          !Number.isInteger(raw.lane) || raw.lane < 1 || raw.lane > 3) throw error();
+      const n = { type: raw.type, timeMs: raw.timeMs, lane: raw.lane };
+      if (!isDual(n.type)) {
+        if (raw.side !== "rose" && raw.side !== "lilac") throw error();
+        n.side = raw.side;
+      }
+      if (isLong(n.type)) {
+        if (!isTime(raw.endMs) || raw.endMs <= n.timeMs) throw error();
+        n.endMs = raw.endMs;
+      }
+      if (n.type === "slider") {
+        if (!isTime(raw.switchMs) || raw.switchMs <= n.timeMs || raw.switchMs >= n.endMs) throw error();
+        n.switchMs = raw.switchMs;
+      }
+      return n;
+    }
+
+    function parseMap(data) {
+      if (!data || data.version !== 1 || !Array.isArray(data.notes) || data.notes.length > LIMIT) {
+        throw new Error("Нужен JSON версии 1 с массивом notes до 12 000 записей.");
+      }
+      return {
+        title: typeof data.title === "string" ? data.title.trim().slice(0, 100) || "Новый уровень" : "Новый уровень",
+        audioFile: typeof data.audioFile === "string" ? data.audioFile.slice(0, 150) : "",
+        notes: sortNotes(data.notes.map((raw, i) => ({ ...noteData(raw, i), id: nextId++ })))
+      };
+    }
+
+    function exportData() {
+      const { title, audioFile, notes } = project;
+      return {
+        version: 1, title, audioFile,
+        notes: notes.map(({ id, ...note }) => note)
+      };
+    }
+
+    function say(text) { $("notice").textContent = text; }
+
+    function saveDraft() {
+      try { localStorage.setItem(DRAFT, JSON.stringify(exportData())); } catch {}
+    }
+
+    try {
+      const saved = localStorage.getItem(DRAFT);
+      if (saved) project = parseMap(JSON.parse(saved));
+    } catch {}
+
+    const snapshot = () => ({ project, selected });
+
+    function commit(before) {
+      undo.push(before);
+      if (undo.length > 40) undo.shift();
+      redo.length = 0;
+      refresh();
+      saveDraft();
+    }
+
+    function restore(from, to) {
+      if (drag || !from.length) return;
+      to.push(snapshot());
+      const saved = from.pop();
+      project = saved.project;
+      selected = saved.selected;
+      refresh();
+      saveDraft();
+    }
+
+    function setNote(n) {
+      project = { ...project, notes: sortNotes(project.notes.map(old => old.id === n.id ? n : old)) };
+    }
+
+    function selectNote(id) {
+      selected = id;
+      renderInspector();
+      dirty = true;
+    }
+
+    const selectedNote = () => project.notes.find(n => n.id === selected);
+    const audioMs = () => checkedDuration === null ? null : Math.floor(checkedDuration * 1000);
+    const span = () => Number($("zoom").value) * 1000;
+
+    function format(ms) {
+      ms = Math.max(0, Math.round(ms));
+      const seconds = Math.floor(ms / 1000);
+      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}.${String(ms % 1000).padStart(3, "0")}`;
+    }
+
+    function updateExtent() {
+      let last = 0;
+      for (const n of project.notes) last = Math.max(last, endOf(n));
+      extent = Math.min(MAX, Math.max(64000, audioMs() ?? 0, last + 4000));
+      $("scroll").max = Math.max(0, extent - span());
+      setLeft(left);
+    }
+
+    function setLeft(value) {
+      const max = Math.max(0, extent - span());
+      left = Math.round(clamp(value, 0, max));
+      if ($("scroll").valueAsNumber !== left) $("scroll").value = left;
+      $("prev").disabled = left === 0;
+      $("next").disabled = left >= max;
+      dirty = true;
+    }
+
+    function seekTo(ms, center = false) {
+      cursor = Math.round(clamp(ms, 0, audioMs() ?? MAX));
+      if (audioMs() !== null) audio.currentTime = cursor / 1000;
+      if (center) {
+        if (cursor > extent) {
+          extent = Math.min(MAX, cursor + span() / 2);
+          $("scroll").max = Math.max(0, extent - span());
+        }
+        setLeft(cursor - span() / 2);
+      }
+      $("seekMs").value = cursor;
+      dirty = true;
+    }
+
+    function reveal(ms) {
+      if (ms < left || ms > left + span()) setLeft(ms - span() * 0.25);
+    }
+
+    function showTime() {
+      $("position").value = format(cursor);
+      if (document.activeElement !== $("seekMs")) $("seekMs").value = Math.round(cursor);
+    }
+
+    function grid() {
+      const mode = $("snap").value;
+      const divisions = { beat: 1, half: 2, quarter: 4 };
+      if (!divisions[mode]) return { step: Number(mode), origin: 0 };
+      const bpm = clamp($("bpm").valueAsNumber || 120, 30, 300);
+      return { step: 60000 / bpm / divisions[mode], origin: $("beatZero").valueAsNumber || 0 };
+    }
+
+    function snap(ms) {
+      const { step, origin } = grid();
+      return Math.round(step ? origin + Math.round((ms - origin) / step) * step : ms);
+    }
+
+    function defaultLength() {
+      return clamp(Math.round($("length").valueAsNumber || 1200), 100, 15000);
+    }
+
+    function newNote(ms, lane, side) {
+      const type = $("tool").value;
+      if (type === "select") return;
+      if (project.notes.length >= LIMIT) { say("Достигнут лимит в 12 000 нот."); return; }
+      const timeMs = clamp(snap(ms), 0, MAX);
+      const n = { type, timeMs, lane };
+      if (!isDual(type)) n.side = side;
+      if (isLong(type)) n.endMs = timeMs + defaultLength();
+      if (type === "slider") n.switchMs = timeMs + Math.round(defaultLength() / 2);
+      if (endOf(n) > MAX) { say("Хвост выходит за пределы 12 минут."); return; }
+
+      const before = snapshot();
+      n.id = nextId++;
+      project = { ...project, notes: sortNotes([...project.notes, n]) };
+      selected = n.id;
+      reveal(timeMs);
+      say("");
+      commit(before);
+    }
+
+    function editorFields() {
+      const type = $("nType").value;
+      $("sideField").hidden = isDual(type);
+      $("endField").hidden = !isLong(type);
+      $("switchField").hidden = type !== "slider";
+      $("nEnd").disabled = !isLong(type);
+      $("nSwitch").disabled = type !== "slider";
+    }
+
+    function renderInspector() {
+      const n = selectedNote();
+      $("inspector").hidden = !n;
+      $("empty").hidden = Boolean(n);
+      if (!n) return;
+      $("nType").value = n.type;
+      $("nTime").value = n.timeMs;
+      $("nLane").value = n.lane;
+      $("nSide").value = n.side || "rose";
+      $("nEnd").value = n.endMs ?? Math.min(MAX, n.timeMs + defaultLength());
+      $("nSwitch").value = n.switchMs ?? Math.round((n.timeMs + Number($("nEnd").value)) / 2);
+      editorFields();
+    }
+
+    function removeSelected() {
+      if (!selectedNote() || drag) return;
+      const before = snapshot();
+      project = { ...project, notes: project.notes.filter(n => n.id !== selected) };
+      selected = null;
+      say("");
+      commit(before);
+    }
+
+    $("nType").addEventListener("change", editorFields);
+    $("inspector").addEventListener("submit", event => {
+      event.preventDefault();
+      if (!selectedNote()) return;
+      const raw = {
+        type: $("nType").value, timeMs: $("nTime").valueAsNumber,
+        lane: Number($("nLane").value), side: $("nSide").value,
+        endMs: $("nEnd").valueAsNumber, switchMs: $("nSwitch").valueAsNumber
+      };
+      try {
+        const n = noteData(raw, project.notes.findIndex(x => x.id === selected));
+        const before = snapshot();
+        setNote({ ...n, id: selected });
+        updateExtent();
+        reveal(n.timeMs);
+        say("");
+        commit(before);
+      } catch (error) { say(error.message); }
+    });
+
+    function validate() {
+      const grade = $("grade").value;
+      const win = { easy: 230, normal: 185, hard: 140 }[grade];
+      const gap = 2 * win + 35;
+      const minimum = gap + 40;
+      const free = [-Infinity, -Infinity];
+      const owners = [null, null];
+      const duration = audioMs();
+      const errors = [];
+      bad = new Set();
+
+      project.notes.forEach((n, i) => {
+        const add = (text, other = null) => {
+          errors.push({ n, text: `Нота ${i + 1} · ${format(n.timeMs)}: ${text}` });
+          bad.add(n.id);
+          if (other !== null) bad.add(other);
+        };
+        const end = endOf(n);
+
+        if (duration !== null && end > duration) add("выходит за конец трека.");
+        if (n.type === "slider") {
+          if (grade !== "hard") add("слайдер доступен только на сложном уровне.");
+          if (n.switchMs - n.timeMs < minimum || end - n.switchMs < minimum) {
+            add(`до и после смены стороны нужно не меньше ${minimum} мс.`);
+          }
+        } else if (isLong(n.type) && end - n.timeMs < minimum) {
+          add(`холдер должен длиться не меньше ${minimum} мс.`);
+        }
+
+        const sides = isDual(n.type) || n.type === "slider" ? [0, 1] : [sideNo(n.side)];
+        for (const s of sides) {
+          if (n.timeMs < free[s]) {
+            add(`${s === 0 ? "Роза занята" : "Сирень занята"} до ${format(free[s])}.`, owners[s]);
+          }
+          if (free[s] < end + gap) {
+            free[s] = end + gap;
+            owners[s] = n.id;
+          }
+        }
+      });
+
+      const list = $("issues");
+      list.replaceChildren();
+      for (const { n, text } of errors.slice(0, 12)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.addEventListener("click", () => {
+          selectNote(n.id);
+          setLeft(n.timeMs - span() * 0.3);
+        });
+        list.append(button);
+      }
+      const count = project.notes.length;
+      const canExport = count > 0 && errors.length === 0;
+      $("copy").disabled = $("download").disabled = !canExport;
+      $("result").classList.toggle("danger", errors.length > 0);
+      $("result").textContent = !count ? "Поставь хотя бы одну ноту." :
+        errors.length ? `Объектов: ${count}. Ошибок: ${errors.length}. Нажми ошибку, чтобы найти ноту.` :
+        `Объектов: ${count}. Карта готова.${duration === null ? " Длина аудио не проверена." : ""}`;
+    }
+
+    function refresh() {
+      $("title").value = project.title;
+      $("json").value = JSON.stringify(exportData(), null, 2);
+      $("undo").disabled = !undo.length;
+      $("redo").disabled = !redo.length;
+      renderInspector();
+      updateExtent();
+      validate();
+      dirty = true;
+    }
+
+    function resize() {
+      const r = canvas.getBoundingClientRect();
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      width = r.width;
+      height = r.height;
+      gutter = width < 470 ? 37 : 51;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dirty = true;
+    }
+
+    const TOP = 66;
+    const rowHeight = () => (height - TOP) / 6;
+    const yAt = (lane, side) => TOP + ((lane - 1) * 2 + side + 0.5) * rowHeight();
+    const xAt = ms => gutter + (ms - left) * scale;
+    const timeAt = x => left + (x - gutter) / scale;
+
+    function line(x1, y1, x2, y2, color, thickness = 1) {
+      pen.strokeStyle = color;
+      pen.lineWidth = thickness;
+      pen.beginPath();
+      pen.moveTo(x1, y1);
+      pen.lineTo(x2, y2);
+      pen.stroke();
+    }
+
+    function marker(n, t, side, part, color) {
+      const x = xAt(t), y = yAt(n.lane, side);
+      if (x < gutter - 14 || x > width + 14) return;
+      const chosen = n.id === selected;
+      const r = chosen ? 8 : 6;
+      handles.push({ id: n.id, part, x, y });
+      pen.beginPath();
+      if (part === "switchMs") {
+        pen.moveTo(x, y - r);
+        pen.lineTo(x + r, y);
+        pen.lineTo(x, y + r);
+        pen.lineTo(x - r, y);
+        pen.closePath();
+      } else {
+        pen.arc(x, y, r, 0, Math.PI * 2);
+      }
+      pen.fillStyle = part === "endMs" ? "#171020" : color;
+      pen.fill();
+      pen.lineWidth = chosen ? 2.4 : 1.4;
+      pen.strokeStyle = bad.has(n.id) ? "#ff686d" : chosen || part === "switchMs" ? "#fff1fc" : color;
+      pen.stroke();
+    }
+
+    function drawNote(n) {
+      const rail = (start, end, side) => {
+        const y = yAt(n.lane, side);
+        const a = xAt(start), b = xAt(end);
+        if (b < gutter || a > width) return;
+        const color = colors[side];
+        line(Math.max(gutter, a), y, Math.min(width, b), y,
+          bad.has(n.id) ? "#a84462" : `${color}70`, n.id === selected ? 8 : 5);
+        rails.push({ id: n.id, part: "timeMs", x1: a, x2: b, y });
+      };
+
+      if (n.type === "slider") {
+        const a = sideNo(n.side), b = sideNo(opposite(n.side));
+        rail(n.timeMs, n.switchMs, a);
+        rail(n.switchMs, n.endMs, b);
+        const x = xAt(n.switchMs);
+        line(x, yAt(n.lane, a), x, yAt(n.lane, b), "#fff0fc9a", 2);
+        marker(n, n.timeMs, a, "timeMs", colors[a]);
+        marker(n, n.switchMs, a, "switchMs", colors[a]);
+        marker(n, n.switchMs, b, "switchMs", colors[b]);
+        marker(n, n.endMs, b, "endMs", colors[b]);
+        return;
+      }
+
+      if (isDual(n.type)) {
+        const x = xAt(n.timeMs);
+        line(x, yAt(n.lane, 0), x, yAt(n.lane, 1), "#fff1fc80", 2);
+      }
+      for (const s of isDual(n.type) ? [0, 1] : [sideNo(n.side)]) {
+        if (isLong(n.type)) {
+          rail(n.timeMs, n.endMs, s);
+          marker(n, n.endMs, s, "endMs", colors[s]);
+        }
+        marker(n, n.timeMs, s, "timeMs", colors[s]);
+      }
+    }
+
+    function draw() {
+      if (width <= gutter || height <= TOP) return;
+      scale = (width - gutter) / span();
+      handles = [];
+      rails = [];
+      pen.clearRect(0, 0, width, height);
+      pen.fillStyle = "#151022";
+      pen.fillRect(0, 0, width, height);
+      pen.font = "11px system-ui";
+      pen.textBaseline = "middle";
+
+      for (let row = 0; row < 6; row++) {
+        const y = TOP + row * rowHeight();
+        const side = row % 2;
+        pen.fillStyle = side === 0 ? "#2c172c" : "#211a37";
+        pen.fillRect(0, y, width, rowHeight());
+        line(0, y, width, y, side ? "#514158" : "#796488");
+        pen.fillStyle = colors[side];
+        pen.fillText(`${Math.floor(row / 2) + 1} ${side ? "С" : "Р"}`, 8, y + rowHeight() / 2);
+      }
+
+      pen.save();
+      pen.beginPath();
+      pen.rect(gutter, 0, width - gutter, height);
+      pen.clip();
+
+      const { step, origin } = grid();
+      if (step > 0) {
+        const visualStep = step * Math.max(1, Math.ceil(11 / (step * scale)));
+        const first = origin + Math.ceil((left - origin) / visualStep) * visualStep;
+        for (let t = first; t <= left + span(); t += visualStep) {
+          const x = xAt(t);
+          line(x, 23, x, height, "#ba9edf24");
+        }
+      }
+
+      const ticks = [100, 200, 500, 1000, 2000, 5000, 10000, 15000, 30000];
+      const tick = ticks.find(t => t * scale >= 56) || 30000;
+      for (let t = Math.ceil(left / tick) * tick; t <= left + span(); t += tick) {
+        const x = xAt(t);
+        line(x, 18, x, height, "#bba2de29");
+        pen.fillStyle = "#e0cde9";
+        pen.fillText(`${Number((t / 1000).toFixed(2))} с`, Math.min(x + 4, width - 32), 11);
+      }
+
+      if (wave) {
+        const y = 43;
+        const from = Math.max(0, Math.floor(left / wave.step));
+        const to = Math.min(wave.peaks.length - 1, Math.ceil((left + span()) / wave.step));
+        pen.strokeStyle = "#b99febc0";
+        pen.lineWidth = 1.2;
+        pen.beginPath();
+        for (let i = from; i <= to; i++) {
+          const x = xAt((i + 0.5) * wave.step), amp = 17 * wave.peaks[i];
+          pen.moveTo(x, y - amp);
+          pen.lineTo(x, y + amp);
+        }
+        pen.stroke();
+      } else {
+        pen.fillStyle = "#c5b4d0";
+        pen.fillText(audioMs() !== null ? "Аудио" : "Выбери аудио для формы волны", gutter + 6, 43);
+      }
+
+      let active;
+      for (const n of project.notes) {
+        if (n.timeMs > left + span() + 14 / scale) break;
+        if (endOf(n) < left - 14 / scale) continue;
+        if (n.id === selected) active = n;
+        else drawNote(n);
+      }
+      if (active) drawNote(active);
+      const playX = xAt(cursor);
+      if (playX >= gutter && playX <= width) line(playX, 0, playX, height, "#fff2fd", 1.5);
+      pen.restore();
+      line(gutter, 0, gutter, height, "#796488");
+    }
+
+    function pick(x, y) {
+      let best = null, bestDistance = 13;
+      for (let i = handles.length - 1; i >= 0; i--) {
+        const h = handles[i], d = Math.hypot(x - h.x, y - h.y);
+        if (d < bestDistance) { best = h; bestDistance = d; }
+      }
+      if (best) return best;
+      for (let i = rails.length - 1; i >= 0; i--) {
+        const r = rails[i];
+        if (x >= r.x1 && x <= r.x2 && Math.abs(y - r.y) < 9) return r;
+      }
+      return null;
+    }
+
+    function pointer(event) {
+      const r = canvas.getBoundingClientRect();
+      return { x: event.clientX - r.left, y: event.clientY - r.top };
+    }
+
+    canvas.addEventListener("pointerdown", event => {
+      if (drag || event.button !== 0 || !width) return;
+      const { x, y } = pointer(event);
+      if (x < gutter) return;
+      if (y < TOP) { seekTo(timeAt(x)); return; }
+
+      const before = snapshot();
+      const hit = pick(x, y);
+      if (hit) selectNote(hit.id);
+      $("follow").checked = false;
+      drag = { pointerId: event.pointerId, x, y, hit, before, original: hit ? selectedNote() : null, moved: false };
+      try { canvas.setPointerCapture(event.pointerId); } catch {}
+    });
+
+    canvas.addEventListener("pointermove", event => {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const { x, y } = pointer(event);
+      drag.moved ||= Math.hypot(x - drag.x, y - drag.y) >= 4;
+      if (!drag.moved || !drag.original) return;
+
+      const n = { ...drag.original };
+      const part = drag.hit.part;
+      let t = snap(n[part] + (x - drag.x) / scale);
+      if (part === "timeMs") {
+        t = clamp(t, 0, MAX - (endOf(n) - n.timeMs));
+        const delta = t - n.timeMs;
+        n.timeMs = t;
+        if (n.endMs !== undefined) n.endMs += delta;
+        if (n.switchMs !== undefined) n.switchMs += delta;
+      } else if (part === "endMs") {
+        n.endMs = clamp(t, (n.switchMs ?? n.timeMs) + 1, MAX);
+      } else {
+        n.switchMs = clamp(t, n.timeMs + 1, n.endMs - 1);
+      }
+      setNote(n);
+      renderInspector();
+      dirty = true;
+    });
+
+    canvas.addEventListener("pointerup", event => {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const d = drag;
+      drag = null;
+      if (d.original && d.moved) {
+        const n = selectedNote();
+        if (n && (n.timeMs !== d.original.timeMs || n.endMs !== d.original.endMs || n.switchMs !== d.original.switchMs)) {
+          say("");
+          commit(d.before);
+        }
+      } else if (!d.hit && !d.moved) {
+        const row = clamp(Math.floor((d.y - TOP) / rowHeight()), 0, 5);
+        const lane = Math.floor(row / 2) + 1;
+        const side = row % 2 ? "lilac" : "rose";
+        $("placeLane").value = lane;
+        $("placeSide").value = side;
+        if ($("tool").value === "select") selectNote(null);
+        else newNote(timeAt(d.x), lane, side);
+      }
+    });
+
+    function cancelDrag(event) {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      project = drag.before.project;
+      selected = drag.before.selected;
+      drag = null;
+      refresh();
+    }
+
+    canvas.addEventListener("pointercancel", cancelDrag);
+    canvas.addEventListener("lostpointercapture", cancelDrag);
+
+    async function makeWave(file, version) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      let ctx;
+      try {
+        ctx = new Audio();
+        const bytes = await file.arrayBuffer();
+        if (version !== waveVersion) return;
+        const buffer = await ctx.decodeAudioData(bytes);
+        if (version !== waveVersion) return;
+        checkedDuration = buffer.duration;
+        const count = Math.min(12000, Math.max(600, Math.ceil(buffer.duration * 72)));
+        const peaks = new Float32Array(count);
+        const a = buffer.getChannelData(0);
+        const b = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+
+        for (let i = 0; i < count; i++) {
+          const start = Math.floor(i * a.length / count);
+          const end = Math.min(a.length, Math.max(start + 1, Math.floor((i + 1) * a.length / count)));
+          let peak = 0;
+          const hop = Math.max(1, Math.floor((end - start) / 160));
+          for (let j = start; j < end; j += hop) {
+            peak = Math.max(peak, Math.abs(a[j]), b ? Math.abs(b[j]) : 0);
+          }
+          peaks[i] = Math.min(1, peak);
+          if (i > 0 && i % 1000 === 0) {
+            await new Promise(resolve => setTimeout(resolve, 0));
+            if (version !== waveVersion) return;
+          }
+        }
+        wave = { peaks, step: buffer.duration * 1000 / count };
+        refresh();
+      } catch {
+        if (version === waveVersion) $("soundStatus").textContent += " Форму волны построить не удалось.";
+      } finally {
+        if (ctx) {
+          try { await ctx.close(); } catch {}
+        }
+      }
+    }
+
+    $("sound").addEventListener("change", () => {
+      const file = $("sound").files[0];
+      if (!file) return;
+
+      if (file.size > 100 * 1024 * 1024) {
+        $("sound").value = "";
+        say("Выбери аудио размером до 100 МБ.");
+        return;
+      }
+
+      waveVersion++;
+      soundFile = file;
+      checkedDuration = null;
+      wave = null;
+      cursor = 0;
+      audio.pause();
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      audioUrl = URL.createObjectURL(file);
+      $("soundStatus").textContent = `Читаю: ${file.name}`;
+      audio.src = audioUrl;
+      setLeft(0);
+      refresh();
+    });
+
+    audio.addEventListener("loadedmetadata", () => {
+      if (!soundFile) return;
+      const duration = audio.duration;
+      if (!Number.isFinite(duration) || duration <= 0 || duration > 720) {
+        waveVersion++;
+        soundFile = null;
+        checkedDuration = null;
+        audio.removeAttribute("src");
+        audio.load();
+        URL.revokeObjectURL(audioUrl);
+        audioUrl = "";
+        $("sound").value = "";
+        $("soundStatus").textContent = "Нужен трек длиной не более 12 минут.";
+        refresh();
+        return;
+      }
+
+      checkedDuration = duration;
+      const same = !project.audioFile || project.audioFile === soundFile.name;
+      $("soundStatus").textContent = `${soundFile.name} · ${format(duration * 1000)}` +
+        (same ? "" : ` · В карте было указано другое имя: ${project.audioFile}.`);
+      project = { ...project, audioFile: soundFile.name.slice(0, 150) };
+      refresh();
+      saveDraft();
+      makeWave(soundFile, waveVersion);
+    });
+
+    audio.addEventListener("error", () => {
+      if (!soundFile) return;
+      checkedDuration = null;
+      wave = null;
+      waveVersion++;
+      $("soundStatus").textContent = "Браузер не смог открыть аудио. Попробуй MP3 или WAV.";
+      refresh();
+    });
+
+    function updateCursor() {
+      if (audioMs() === null) return;
+      cursor = audio.currentTime * 1000;
+      dirty = true;
+    }
+    audio.addEventListener("timeupdate", updateCursor);
+    audio.addEventListener("seeked", updateCursor);
+    audio.addEventListener("pause", updateCursor);
+
+    $("open").addEventListener("change", async () => {
+      const file = $("open").files[0];
+      if (!file) return;
+      const version = ++openedVersion;
+      $("open").value = "";
+      try {
+        if (file.size > 2 * 1024 * 1024) throw new Error("Карта должна занимать не более 2 МБ.");
+        const text = await file.text();
+        if (version !== openedVersion) return;
+        const map = parseMap(JSON.parse(text));
+        if (drag) return;
+        const before = snapshot();
+        project = map;
+        selected = null;
+        setLeft(0);
+        commit(before);
+        say(soundFile && map.audioFile && soundFile.name !== map.audioFile
+          ? `Карта открыта. Для неё указан трек ${map.audioFile}, но сейчас выбран ${soundFile.name}.`
+          : "Карта открыта.");
+      } catch (error) {
+        if (version === openedVersion) {
+          say(error instanceof SyntaxError ? "Файл не является корректным JSON." : error.message);
+        }
+      }
+    });
+
+    $("reset").addEventListener("click", () => {
+      if (project.notes.length && !confirm("Очистить карту? Действие можно отменить.")) return;
+      openedVersion++;
+      const before = snapshot();
+      project = { title: "Новый уровень", audioFile: checkedDuration !== null ? soundFile.name.slice(0, 150) : "", notes: [] };
+      selected = null;
+      setLeft(0);
+      say("");
+      commit(before);
+    });
+
+    $("title").addEventListener("change", () => {
+      const title = $("title").value.trim() || "Новый уровень";
+      if (title === project.title) { $("title").value = title; return; }
+      const before = snapshot();
+      project = { ...project, title };
+      commit(before);
+    });
+
+    $("copy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("json").value);
+        say("JSON скопирован.");
+      } catch {
+        $("json").focus();
+        $("json").select();
+        say("Автокопирование недоступно. JSON выделен, его можно скопировать вручную.");
+      }
+    });
+
+    $("download").addEventListener("click", () => {
+      if ($("download").disabled) return;
+      const text = $("json").value + "\n";
+      const blob = new Blob([text], { type: "application/json" });
+      if (blob.size > 2 * 1024 * 1024) { say("Карта получилась больше 2 МБ."); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${project.title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 80) || "level"}.json`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    });
+
+    function jump() {
+      const ms = $("seekMs").valueAsNumber;
+      if (Number.isFinite(ms)) seekTo(ms, true);
+    }
+
+    $("scroll").addEventListener("input", () => { $("follow").checked = false; setLeft($("scroll").valueAsNumber); });
+    $("prev").addEventListener("click", () => { $("follow").checked = false; setLeft(left - span() * 0.8); });
+    $("next").addEventListener("click", () => { $("follow").checked = false; setLeft(left + span() * 0.8); });
+    $("zoom").addEventListener("change", () => { updateExtent(); setLeft(cursor - span() / 2); });
+    $("seek").addEventListener("click", jump);
+    $("seekMs").addEventListener("keydown", event => { if (event.key === "Enter") jump(); });
+    $("add").addEventListener("click", () => {
+      newNote(cursor, Number($("placeLane").value), $("placeSide").value);
+    });
+    $("tool").addEventListener("change", () => { $("add").disabled = $("tool").value === "select"; });
+    $("remove").addEventListener("click", removeSelected);
+    $("undo").addEventListener("click", () => restore(undo, redo));
+    $("redo").addEventListener("click", () => restore(redo, undo));
+    $("grade").addEventListener("change", () => { validate(); dirty = true; });
+    for (const id of ["snap", "bpm", "beatZero"]) {
+      $(id).addEventListener("input", () => { dirty = true; });
+    }
+
+    window.addEventListener("keydown", event => {
+      if (event.target.closest?.("input, select, textarea, [contenteditable]") || event.altKey) return;
+      if ((event.ctrlKey || event.metaKey) && !event.repeat) {
+        if (event.code === "KeyZ") {
+          event.preventDefault();
+          if (event.shiftKey) restore(redo, undo);
+          else restore(undo, redo);
+        } else if (event.code === "KeyY") {
+          event.preventDefault();
+          restore(redo, undo);
+        }
+        return;
+      }
+      if (event.key === "Delete" && selected !== null) {
+        event.preventDefault();
+        removeSelected();
+      } else if (event.code === "Space" && !event.repeat &&
+                 !event.target.closest?.("button, audio") && checkedDuration !== null) {
+        event.preventDefault();
+        if (audio.paused) audio.play().catch(() => say("Не удалось запустить аудио."));
+        else audio.pause();
+      }
+    });
+
+    function frame() {
+      if (!audio.paused && audioMs() !== null) {
+        updateCursor();
+        if ($("follow").checked && !drag &&
+            (cursor < left || cursor > left + span() * 0.93)) setLeft(cursor - span() * 0.18);
+      }
+      if (dirty) {
+        dirty = false;
+        showTime();
+        draw();
+      }
+      requestAnimationFrame(frame);
+    }
+
+    refresh();
+    resize();
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(resize).observe(canvas);
+    else window.addEventListener("resize", resize);
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
